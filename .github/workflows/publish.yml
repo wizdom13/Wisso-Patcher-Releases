@@ -1,0 +1,71 @@
+name: Publish signed Wisso Patcher APK
+
+on:
+  push:
+    branches: ['publish/v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'wizdom13/Wisso-Patcher-Releases' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Verify APK and create checksum
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=${GITHUB_REF_NAME#publish/}
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          file="Wisso-Patcher-${tag#v}.apk"
+          base=$(git rev-parse HEAD^)
+          test "$base" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
+          test -f "$file" && test ! -L "$file"
+          sha=$(sha256sum "$file" | cut -d' ' -f1)
+          test "$(git log -1 --format=%s)" = "SHA256 $sha"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --verbose --print-certs "$file" > "$RUNNER_TEMP/report"
+          grep -Fxq 'Number of signers: 1' "$RUNNER_TEMP/report"
+          grep -Fxq "Signer #1 certificate SHA-256 digest: $(cat release-cert.sha256)" "$RUNNER_TEMP/report"
+          "$tools/aapt" dump badging "$file" > "$RUNNER_TEMP/badging"
+          app=$(head -1 "$RUNNER_TEMP/badging")
+          [[ "$app" == "package: name='dev.wisso.patcher' "* ]]
+          test "v$(cut -d"'" -f6 <<<"$app")" = "$tag"
+          sha256sum "$file" > "$file.sha256"
+          printf 'TAG=%s\nFILE=%s\nSHA=%s\nBASE=%s\n' "$tag" "$file" "$sha" "$base" >> "$GITHUB_ENV"
+
+      - name: Publish assets and verify the hosted files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            printf 'Download **%s** for Android 8 or newer. [Installation and verification](https://github.com/%s#install)\n\nBack up your WhatsApp chats before patching. The APK contains Wisso Patcher only.\n\n**APK SHA-256**\n\n`%s`\n' \
+              "$FILE" "$GITHUB_REPOSITORY" "$SHA" > "$RUNNER_TEMP/notes.md"
+            # Only the distribution metadata on main belongs in the release tag.
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // ""')
+            mark=true
+            if [[ -n "$latest" ]] && dpkg --compare-versions "${latest#v}" gt "${TAG#v}"; then mark=false; fi
+            gh release create "$TAG" "$FILE" "$FILE.sha256" --target "$BASE" \
+              --title "Wisso Patcher $TAG" --notes-file "$RUNNER_TEMP/notes.md" --latest="$mark"
+          fi
+          gh release view "$TAG" --json isDraft,isPrerelease --jq '(.isDraft or .isPrerelease)' | grep -Fxq false
+          gh release download "$TAG" -p "$FILE" -p "$FILE.sha256" -D "$RUNNER_TEMP/verify"
+          cmp "$FILE" "$RUNNER_TEMP/verify/$FILE"
+          cmp "$FILE.sha256" "$RUNNER_TEMP/verify/$FILE.sha256"
+          gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$GITHUB_REF_NAME"
