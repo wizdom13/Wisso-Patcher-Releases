@@ -15,17 +15,17 @@ Keep Wisso Patcher installed to retain the device key used to sign your patched 
 
 ## Updating Wisso Patcher
 
-Open **App updates** in v1.1.0 or later to check for a new release. To update manually, install the signed APK over your existing installation. If you have the earlier signed v1.2.0 test build (build 3), install [v1.2.0 build 5](https://github.com/wizdom13/Wisso-Patcher-Releases/releases/tag/v1.2.0) manually because the version names match.
+Open **App updates** in v1.1.0 or later to check for a new release. To update manually, install the signed APK over your existing installation. Install [v1.2.1](https://github.com/wizdom13/Wisso-Patcher-Releases/releases/tag/v1.2.1) or later before loading WhatsApp-Patches v1.11.0 to keep your saved patch selections and option values.
 
 If Android reports a signing conflict with an old development build, back up your chats and save any APKs you need before deciding whether to remove that build. Uninstalling Wisso Patcher deletes the local WhatsApp signing key.
 
 ## Verify a release
 
-Download the APK and its checksum into the same folder. For example, to verify v1.2.0 on Linux with Android SDK Build Tools installed, run
+Download the APK and its checksum into the same folder. For example, to verify v1.2.1 on Linux with Android SDK Build Tools installed, run
 
 ```sh
-sha256sum -c Wisso-Patcher-1.2.0.apk.sha256
-apksigner verify --print-certs Wisso-Patcher-1.2.0.apk
+sha256sum -c Wisso-Patcher-1.2.1.apk.sha256
+apksigner verify --print-certs Wisso-Patcher-1.2.1.apk
 ```
 
 Compare the signer's SHA-256 certificate digest with [release-cert.sha256](release-cert.sha256). This certificate identifies Wisso Patcher. The on-device WhatsApp signing key and the patch feed key are separate.
